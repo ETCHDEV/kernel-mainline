@@ -1102,6 +1102,7 @@ static int becore_g_selection(struct file *file, void *priv,
 	struct becore_raster array;
 	struct becore_raster chain;
 	struct becore_strip strip;
+	const struct becore_rect *window = NULL;
 	struct becore_rect crop;
 	int ret = 0;
 
@@ -1140,11 +1141,17 @@ static int becore_g_selection(struct file *file, void *priv,
 		 * answer about @flags.
 		 */
 		if (becore_strip_layout(&array, &chain, &becore->format, 0,
-					&strip) ||
-		    becore_rgbp_crop(&strip.array,
-				     becore_strip_count(&array) > 1 ?
-				     &strip.window : becore_crop_window(becore),
-				     &chain, &crop)) {
+					&strip)) {
+			ret = -EINVAL;
+			break;
+		}
+		/* The window of the last stream is not for another image */
+		if (becore_strip_count(&array) > 1)
+			window = &strip.window;
+		else if (array.width == becore->array.width &&
+			 array.height == becore->array.height)
+			window = becore_crop_window(becore);
+		if (becore_rgbp_crop(&strip.array, window, &chain, &crop)) {
 			ret = -EINVAL;
 			break;
 		}
