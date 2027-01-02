@@ -4749,6 +4749,15 @@ static inline struct s5kgnk *to_s5kgnk(struct v4l2_subdev *sd)
 	return container_of(sd, struct s5kgnk, sd);
 }
 
+static int s5kgnk_set_exposure_range(struct s5kgnk *gnk, int vblank)
+{
+	int max = gnk->mode->height + vblank -
+		  (gnk->mode->exposure_margin ?: S5KGNK_EXPOSURE_MARGIN);
+
+	return __v4l2_ctrl_modify_range(gnk->exposure, 4, max, 1,
+					min(gnk->exposure->default_value, max));
+}
+
 static int s5kgnk_set_ctrl(struct v4l2_ctrl *ctrl)
 {
 	struct s5kgnk *gnk = container_of(ctrl->handler, struct s5kgnk, ctrls);
@@ -4760,13 +4769,8 @@ static int s5kgnk_set_ctrl(struct v4l2_ctrl *ctrl)
 
 		v4l2_subdev_state_get_format(state, 0)->code = s5kgnk_codes[s5kgnk_orientation(gnk)];
 	}
-	if (ctrl->id == V4L2_CID_VBLANK) {
-		int max = gnk->mode->height + ctrl->val -
-			  (gnk->mode->exposure_margin ?: S5KGNK_EXPOSURE_MARGIN);
-
-		__v4l2_ctrl_modify_range(gnk->exposure, 4, max, 1,
-					 min(gnk->exposure->default_value, max));
-	}
+	if (ctrl->id == V4L2_CID_VBLANK)
+		s5kgnk_set_exposure_range(gnk, ctrl->val);
 
 	if (!pm_runtime_get_if_in_use(dev))
 		return 0;
@@ -4908,6 +4912,9 @@ static int s5kgnk_set_pad_format(struct v4l2_subdev *sd,
 					       S5KGNK_FLL_MAX - mode->height, 1, vblank);
 	if (!ret)
 		ret = __v4l2_ctrl_s_ctrl(gnk->vblank, vblank);
+	/* The same blanking is no change, but the height is another one */
+	if (!ret)
+		ret = s5kgnk_set_exposure_range(gnk, vblank);
 	if (!ret)
 		ret = __v4l2_ctrl_s_ctrl_int64(gnk->pixel_rate, mode->pixel_rate);
 	return ret;
